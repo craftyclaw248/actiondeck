@@ -22,6 +22,11 @@ jobs:
       - name: Install PyYAML
         run: pip install --quiet pyyaml
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Validate YAML syntax
         run: |
           python3 - <<'PY'
@@ -72,3 +77,6 @@ jobs:
             fi
           done
           exit $out
+
+      - name: Run Node tests
+        run: npm test
