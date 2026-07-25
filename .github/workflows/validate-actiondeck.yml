@@ -1,0 +1,74 @@
+# Validates ActionDeck's own workflow files. Keeps this repo honest even
+# though it has no application code of its own yet.
+name: Validate ActionDeck
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate-yaml:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install PyYAML
+        run: pip install --quiet pyyaml
+
+      - name: Validate YAML syntax
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+
+          import yaml
+
+          errors = []
+          paths = list(pathlib.Path(".github/workflows").glob("*.yml"))
+          paths += list(pathlib.Path("reusable-workflows").glob("*.yml"))
+          paths += list(pathlib.Path("examples").glob("*.yml"))
+
+          for path in paths:
+              try:
+                  with open(path, "r", encoding="utf-8") as f:
+                      yaml.safe_load(f)
+                  print(f"OK   {path}")
+              except yaml.YAMLError as exc:
+                  errors.append(f"{path}: {exc}")
+
+          if errors:
+              print("\nYAML errors found:")
+              for err in errors:
+                  print(f" - {err}")
+              sys.exit(1)
+          PY
+
+      - name: Check reusable workflows declare workflow_call
+        run: |
+          missing=0
+          for f in reusable-workflows/*.yml .github/workflows/lint-format.yml \
+                    .github/workflows/test-node.yml .github/workflows/dependency-audit.yml; do
+            if ! grep -q "workflow_call:" "$f"; then
+              echo "::error file=$f::Missing 'workflow_call:' trigger"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Check reusable-workflows/ and .github/workflows/ copies stay in sync
+        run: |
+          out=0
+          for name in lint-format.yml test-node.yml dependency-audit.yml; do
+            if ! diff -q "reusable-workflows/$name" ".github/workflows/$name" > /dev/null; then
+              echo "::error::reusable-workflows/$name and .github/workflows/$name have drifted; keep them identical."
+              out=1
+            fi
+          done
+          exit $out

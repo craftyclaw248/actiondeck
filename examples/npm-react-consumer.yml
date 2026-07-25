@@ -1,0 +1,36 @@
+# Example: consumer workflow for a personal npm + React repo.
+# Copy this file into the consumer repo at `.github/workflows/ci.yml` and
+# adjust inputs as needed. See docs/consuming-workflows.md for full details.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-format:
+    uses: craftyclaw248/actiondeck/.github/workflows/lint-format.yml@main
+    with:
+      node-version: "22"
+      package-manager: npm
+      lint-command: "npm run lint --if-present"
+      format-command: "npm run format:check --if-present"
+
+  test:
+    uses: craftyclaw248/actiondeck/.github/workflows/test-node.yml@main
+    with:
+      node-version: "22"
+      package-manager: npm
+      test-command: "npm test -- --coverage --if-present"
+      coverage-path: "coverage"
+
+  dependency-audit:
+    uses: craftyclaw248/actiondeck/.github/workflows/dependency-audit.yml@main
+    with:
+      package-manager: npm
+      audit-level: moderate
+      upload-json: true

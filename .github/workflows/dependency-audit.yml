@@ -1,0 +1,86 @@
+# Reusable dependency audit workflow.
+#
+# NOTE: canonical template/source of truth. The callable copy consumers
+# actually reference lives at `.github/workflows/dependency-audit.yml`.
+# See docs/consuming-workflows.md for details on why both exist.
+name: Reusable - Dependency Audit
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to use
+        type: string
+        default: "22"
+      package-manager:
+        description: Package manager to use (npm or pnpm)
+        type: string
+        default: npm
+      working-directory:
+        description: Directory to run commands from
+        type: string
+        default: "."
+      audit-level:
+        description: Minimum severity that should fail the job (low, moderate, high, critical)
+        type: string
+        default: moderate
+      upload-json:
+        description: Whether to upload the raw audit JSON as a build artifact
+        type: boolean
+        default: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.package-manager == 'pnpm' && 'pnpm' || 'npm' }}
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Setup pnpm
+        if: inputs.package-manager == 'pnpm'
+        uses: pnpm/action-setup@v4
+        with:
+          version: latest
+
+      # Run the audit and capture both the JSON report and the exit code
+      # *before* deciding whether to fail the job, so the artifact is always
+      # available even when vulnerabilities are found.
+      - name: Run audit (capture output)
+        id: audit
+        run: |
+          set +e
+          if [ "${{ inputs.package-manager }}" = "pnpm" ]; then
+            pnpm audit --json --audit-level "${{ inputs.audit-level }}" > audit-report.json
+          else
+            npm audit --json --audit-level="${{ inputs.audit-level }}" > audit-report.json
+          fi
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          set -e
+
+      - name: Upload audit JSON artifact
+        if: inputs.upload-json == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-report
+          path: ${{ inputs.working-directory }}/audit-report.json
+          if-no-files-found: warn
+
+      - name: Print audit summary
+        if: always()
+        run: cat audit-report.json || true
+
+      - name: Fail if audit exceeded threshold
+        if: steps.audit.outputs.exit_code != '0'
+        run: |
+          echo "::error::Dependency audit found vulnerabilities at or above '${{ inputs.audit-level }}'. See the dependency-audit-report artifact for details."
+          exit 1
