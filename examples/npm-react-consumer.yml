@@ -25,7 +25,7 @@ jobs:
     with:
       node-version: "22"
       package-manager: npm
-      test-command: "npm test -- --coverage --if-present"
+      test-command: "npm run test --if-present -- --coverage"
       coverage-path: "coverage"
 
   dependency-audit:
